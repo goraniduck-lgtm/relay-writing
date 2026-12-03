@@ -597,6 +597,7 @@ async function launch(s) {
   const tgt = ok ? cC.querySelector(`.sy[data-s="${sid}"]`) : null;
   const sec = (performance.now() - G.roundStart) / 1000, power = clamp(1.35 - (sec - GAME.fastSec) * .15, .75, 1.35);
 
+  /* 맞혔으면 날리기 전에 기록부터 보냄 (판정은 날아가는 동안 진행 → 기다림이 늘지 않음) */
   let P = null;
   if (ok) {
     P = { r: G.shown, result: null };
@@ -610,27 +611,9 @@ async function launch(s) {
       if (G.room) judge(G.room.claims);
       setTimeout(() => P.decide('net'), 6000);
     }
-    s.classList.add('good');
-    const result = P.result || await P.decided;
-    if (gen !== G.gen) return;
-    if (result === 'me') {
-      if (G.claims.length === P.r) G.claims.push(G.seat);
-      setCombo(G.combo + 1);
-      FX.tone(990, .16, 'triangle', .15);
-      advanceCard(G.seat);
-      FX.setOpp(0);
-    } else {
-      s.classList.remove('good');
-      if (G.combo) setCombo(0);
-      const [x,y] = center(s);
-      FX.floatText(x, y - 20, result === 'net' ? '연결이 느려요' : (P.gap >= 0 && P.gap != null ? `아깝다! ${(Math.max(P.gap,10)/1000).toFixed(2)}초 차이` : '아깝다!'));
-    }
-    G.pending = null;
-    G.busy = false;
-    sync(); checkEnd();
-    return;
   }
 
+  /* 슝 — 누른 그림이 가운데 카드로 날아감 */
   const [sx, sy] = center(s), [tx, ty] = center(tgt || cC);
   const dx = tx - sx, dy = ty - sy;
   const r0 = parseFloat(s.style.getPropertyValue('--r')) || 0;
@@ -644,9 +627,47 @@ async function launch(s) {
   FX.tone(m.whoosh[0], dur / 1000, 'sine', .09, m.whoosh[1] * Math.sqrt(power));
   const anim = fl.animate(flightFrames(dx, dy, r0, r1, m, m.arc * J()), { duration: dur, easing: 'cubic-bezier(.45,0,.95,.55)', fill: 'forwards' });
   await done(anim);
-  if (gen !== G.gen || !s.isConnected) { fl.remove(); if (gen === G.gen) G.busy = false; return; }
-  await bounce(fl, s, dx, dy, m);
-  if (gen === G.gen) G.busy = false;
+
+  if (!ok) {
+    if (gen !== G.gen || !s.isConnected) { fl.remove(); if (gen === G.gen) G.busy = false; return; }
+    await bounce(fl, s, dx, dy, m);
+    if (gen === G.gen) G.busy = false;
+    return;
+  }
+
+  /* 쾅 — 부딪힌 자세로 판정을 기다림 (가운데 그림이 찌그러짐) */
+  if (gen !== G.gen) { fl.remove(); return; }
+  const imp = m.impact * power;
+  if (tgt && tgt.isConnected) {
+    tgt.style.transition = 'none';
+    const [qx, qy] = S2(1 + .45 * imp, Math.max(.4, 1 - .35 * imp)); setv(tgt, { sx: qx.toFixed(2), sy: qy.toFixed(2) });
+  }
+  FX.tone(m.hit[0], .18, m.hit[1], m.hit[2], m.hit[3]);
+  const result = P.result || await P.decided;
+  if (gen !== G.gen) { fl.remove(); return; }
+  fl.remove();
+  if (result === 'me') {
+    if (G.claims.length === P.r) G.claims.push(G.seat);
+    setCombo(G.combo + 1);
+    const lvl = Math.min(G.combo, 5), k = 1 + lvl * .08;
+    FX.tone(990 * k, .16, 'triangle', .15); if (lvl >= 3) FX.tone(1320 * k, .22, 'sine', .1);
+    FX.ring(tx, ty, '#EF9F27', (100 + lvl * 20) * Math.min(imp, 1.8), 300);
+    FX.burst(tx, ty, Math.round((8 + lvl * 4) * Math.min(imp, 1.4)), (60 + lvl * 12) * Math.min(imp, 1.5));
+    const n = Math.hypot(dx, dy) || 1, p = (6 + lvl * 3) * m.knock * power;
+    cC.animate([{ translate: '0 0' }, { translate: `${(dx / n * p).toFixed(1)}px ${(dy / n * p).toFixed(1)}px`, offset: .25 }, { translate: '0 0' }], { duration: 300, easing: 'ease-out' });
+    if (power >= 1.25) FX.floatText(tx, ty - 30, '빠르다!');
+    advanceCard(G.seat);
+    FX.setOpp(0);
+  } else {
+    if (tgt && tgt.isConnected) { tgt.style.transition = ''; setv(tgt, { sx: 1, sy: 1 }); }
+    if (G.combo) setCombo(0);
+    FX.floatText(tx, ty - 20, result === 'net' ? '연결이 느려요' : (P.gap >= 0 && P.gap != null ? `아깝다! ${(Math.max(P.gap, 10) / 1000).toFixed(2)}초 차이` : '아깝다!'), result === 'net' ? '#6E665A' : '#E24B4A');
+    if (s.isConnected) { s.classList.remove('gone'); s.animate([{ scale: '.4', opacity: 0 }, { scale: '1', opacity: 1 }], { duration: 220, easing: 'ease-out' }); }
+    if (result === 'net') toast('인터넷 연결을 확인해 주세요');
+  }
+  G.pending = null;
+  G.busy = false;
+  sync(); checkEnd();
 }
 
 /* 틀림: 튕겨 돌아오고 잠깐 잠김 */

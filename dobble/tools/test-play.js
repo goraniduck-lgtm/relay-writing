@@ -36,10 +36,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   /* 방 만들기 · 들어가기 */
   await A.fill('#nick', '번개손');
   await A.click('[data-go="make-duo"]');
-  ok('기본 그림 세트는 잠겨 있음', await A.$eval('#sets .set.locked', b => b.disabled && b.textContent.includes('잠겨')));
-  ok('잠긴 세트 대신 다른 세트가 골라져 있음', await A.evaluate(() => make.set !== 'basic' && !!document.querySelector('#sets .set.on')));
-  await A.evaluate(() => document.querySelector('#sets .set.locked').click());
-  ok('잠긴 세트를 눌러도 안 골라짐', await A.evaluate(() => make.set !== 'basic'));
+  ok('기본 그림 세트도 고를 수 있음', await A.evaluate(() => !document.querySelector('#sets .set.locked') && !!document.querySelector('#sets [data-set="basic"]')));
+  await A.click('#sets [data-set="basic"]');
+  ok('기본 그림 세트를 누르면 골라짐', await A.evaluate(() => make.set === 'basic'));
   await A.click('[data-len="6"]');
   await shot(A, '1-make');
   await A.click('#makeGo');
